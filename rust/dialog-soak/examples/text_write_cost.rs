@@ -1096,6 +1096,8 @@ async fn run(trace: &Trace, args: &Args) -> Result<Json> {
     // One compaction: replica 0 replaces every batch with a snapshot.
     let compaction = {
         let replica = &mut replicas[0];
+        // Others pushed after replica 0's last pull: catch up first.
+        sync(replica, &editors).await?;
         let (held, _) = read_batches(&replica.branch, &replica.client, &replica.seen).await?;
         let snapshot = Batch {
             kind: KIND_SNAPSHOT,
