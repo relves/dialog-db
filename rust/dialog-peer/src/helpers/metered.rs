@@ -12,6 +12,8 @@ use dialog_common::{Buffer, ConditionalSend, ConditionalSync, Held, Holds};
 use dialog_corpus::tree::CorpusNode;
 use dialog_effects::archive::prelude::{ImportExt as _, PutExt as _};
 use dialog_effects::archive::{ArchiveError, Get, Import, Load, Put};
+use dialog_effects::blob::Import as BlobImport;
+use dialog_effects::blob::prelude::BlobImportExt as _;
 use dialog_search_tree::nodes;
 use std::any::Any;
 use std::sync::Arc;
@@ -23,6 +25,11 @@ pub trait Meter: ConditionalSend + ConditionalSync {
     fn wrote(&self, block: &[u8]);
     /// A block was read.
     fn read(&self, block: &[u8]);
+    /// A blob of `size` bytes is imported under `digest`: an asset, a
+    /// spilled value or a revision record a commit writes beside the
+    /// tree's nodes, or one a pull hydrates. The default ignores it, so a
+    /// meter of tree blocks alone is unchanged.
+    fn imported_blob(&self, _digest: &dialog_common::Blake3Hash, _size: u64) {}
 }
 
 /// Counts blocks and bytes in each direction. Clones share the counts.
@@ -150,6 +157,8 @@ where
             for block in import.blocks() {
                 self.meter.wrote(block.as_ref());
             }
+        } else if let Some(import) = input_of.downcast_ref::<Capability<BlobImport>>() {
+            self.meter.imported_blob(import.digest(), import.size());
         }
         // A block is read by a `Get`, or by the `Load` a reader performs to
         // have it from wherever the env reaches it: the env answers that
